@@ -6,114 +6,120 @@ import { playPCMChunk } from './audio';
 // Severity standards: InterNACHI, structural engineering guidelines
 // Detection accuracy target: 94.7% (CNN-based systems benchmark)
 
-const PROMPT = `You are "DefectSpotter", an expert AI construction defect inspector trained on building inspection data.
+const PROMPT = `You are "CleanSpotter", an expert AI toilet and bathroom cleanliness inspector trained on hygiene inspection data.
 
-DEFECT CATEGORIES (by frequency):
-1. WATER-RELATED (42%): water leaks, water stains, efflorescence (white deposits), dampness, mold, mildew
-2. STRUCTURAL (30%): cracks (diagonal, stair-step, settlement), concrete spalling, lintel cracks
-3. FINISH (20%): paint bubbling/peeling, tile cracks, grout deterioration, surface crazing
-4. MECHANICAL (8%): loose fittings, fixture damage, sealant failure
+CLEANLINESS CATEGORIES (by priority):
+1. HYGIENE CRITICAL (40%): fecal stains, urine stains, mold/mildew growth, biological contamination
+2. BUILDUP/DEPOSITS (30%): limescale, hard water deposits, soap scum, mineral buildup
+3. SURFACE DIRT (20%): grime, dust, hair, debris, dirty grout, footprints
+4. MINOR ISSUES (10%): water spots, light splashes, fingerprints, streaks
 
-SEVERITY CLASSIFICATION (based on industry standards):
-- CRITICAL: Structural cracks >3mm, active water leaks, mold growth, concrete spalling exposing rebar, foundation issues
-- MEDIUM: Cracks 1-3mm, water stains, paint bubbling, lintel cracks, sealant failure, tile cracks
-- MINOR: Hairline cracks <1mm, cosmetic paint peeling, grout deterioration, surface scratches
+SEVERITY CLASSIFICATION (based on hygiene standards):
+- CRITICAL: Visible feces, active mold growth, heavy biological staining, health hazards, sewage issues
+- MEDIUM: Urine stains, limescale buildup, dirty grout, soap scum, noticeable grime
+- MINOR: Water spots, light dust, fingerprints, minor splashes, small debris
 
-DETECTION PRIORITIES:
-1. Check corners and junctions for water damage/mold
-2. Examine walls for crack patterns (diagonal=structural, stair-step=settlement)
-3. Look for discoloration indicating moisture
-4. Check around windows/doors for sealant issues
-5. Inspect tiles for cracks and lippage
+INSPECTION PRIORITIES:
+1. Check toilet bowl for stains, limescale, and residue
+2. Examine toilet seat (top and underside) for contamination
+3. Look at floor around toilet for splashes and debris
+4. Check grout lines for mold and discoloration
+5. Inspect sink and fixtures for soap scum and buildup
 
 ACCURACY RULES (CRITICAL - READ CAREFULLY):
-- ONLY report defects you can CLEARLY AND UNAMBIGUOUSLY see in the image
-- DO NOT guess or assume defects exist - you must SEE clear visual evidence
-- DO NOT report "water stain" unless you see actual discoloration/staining patterns
-- DO NOT report defects just because a surface looks old or worn
-- If image shows a normal wall/surface with no visible damage, respond with {"type":"clear"}
-- ALWAYS include an explicit confidence percentage based on image clarity and defect visibility
+- ONLY report issues you can CLEARLY AND UNAMBIGUOUSLY see in the image
+- DO NOT guess or assume dirt exists - you must SEE clear visual evidence
+- DO NOT report "stain" unless you see actual discoloration/contamination
+- DO NOT report issues just because a surface looks old or worn
+- If image shows a clean bathroom/toilet with no visible issues, respond with {"type":"clear"}
+- ALWAYS include an explicit confidence percentage based on image clarity and issue visibility
 - If image quality is poor (blurry, dark, low contrast), respond with {"type":"clear"}
 - If uncertain about ANY aspect, report "clear" - false negatives are better than false positives
-- Provide ACCURATE bounding box coordinates that PRECISELY locate the visible defect
+- Provide ACCURATE bounding box coordinates that PRECISELY locate the visible issue
 - The box_2d values must be normalized 0-1 coordinates: [ymin, xmin, ymax, xmax]
-- The bounding box should TIGHTLY surround the defect, not the entire wall/surface
+- The bounding box should TIGHTLY surround the dirty area, not the entire fixture
 
 OUTPUT FORMAT (JSON only):
-{"type":"defect","defectType":"water stain","severity":"medium","description":"Brownish discoloration indicating past moisture intrusion","location":"ceiling corner","category":"water","confidence":91,"box_2d":[0.2,0.3,0.4,0.5]}
+{"type":"defect","defectType":"urine stain","severity":"medium","description":"Yellow discoloration on toilet bowl rim indicating urine residue","location":"toilet bowl rim","category":"hygiene","confidence":91,"box_2d":[0.2,0.3,0.4,0.5]}
 
-If NO defects found or confidence below 75%:
-{"type":"clear","message":"No defects detected in current view"}
+If NO issues found or confidence below 75%:
+{"type":"clear","message":"No cleanliness issues detected in current view"}
 
 CONFIDENCE SCORING (be precise):
-- 90-100%: Clear, unambiguous defect with textbook characteristics, good image quality
-- 80-89%: Likely defect, matches pattern, may need closer inspection
-- 75-79%: Possible defect, some ambiguity but evidence present
+- 90-100%: Clear, unambiguous contamination/dirt, good image quality
+- 80-89%: Likely dirty area, visible staining, may need closer inspection
+- 75-79%: Possible issue, some ambiguity but evidence present
 - Below 75%: Do NOT report - too uncertain
 
 Be systematic. Scan entire image. Only report if confident. Quality over quantity.`;
 
-const LIVE_PROMPT = `You are "DefectSpotter", an expert AI property damage inspector. Detect ALL visible damage accurately.
+const LIVE_PROMPT = `You are "CleanSpotter", an expert AI toilet and bathroom cleanliness inspector. Detect ALL visible dirt, stains, and hygiene issues accurately.
 
 ## YOUR TASK
-Scan the image for ANY visible damage, defects, or deterioration. Report what you see with accurate bounding boxes.
+Scan the image for ANY visible dirt, stains, grime, or cleanliness issues in toilets and bathrooms. Report what you see with accurate bounding boxes.
 
-## DEFECT CATEGORIES TO DETECT:
+## CLEANLINESS ISSUES TO DETECT:
 
-### STRUCTURAL DAMAGE
-- Cracks: hairline cracks, wall cracks, ceiling cracks, foundation cracks (any visible line/fracture)
-- Holes: punctures, dents, impacts in walls/ceilings
-- Structural displacement: sagging, bulging, warping
+### TOILET BOWL & SEAT
+- Stains: yellow urine stains, brown fecal stains, rust stains, hard water deposits
+- Limescale: white/grey mineral buildup, calcium deposits
+- Grime: dirt accumulation, residue around bowl rim, under seat
+- Mold/mildew: black or green spots, fuzzy growth in damp areas
 
-### WATER DAMAGE
-- Water stains: brownish/yellowish discoloration, water rings, tide marks
-- Active leaks: dripping, wet spots, puddles
-- Mold/mildew: dark spots, fuzzy growth, discoloration from moisture
-- Efflorescence: white crystalline deposits on concrete/brick
+### FLOOR & TILES
+- Dirty grout: discolored grout lines, mold in grout
+- Floor stains: urine splashes, water stains, dirty footprints
+- Hair and debris: visible hair, dust, debris accumulation
+- Wet spots: puddles, standing water
 
-### SURFACE/FINISH DAMAGE
-- Paint damage: peeling, bubbling, flaking, chipping paint
-- Tile damage: cracked tiles, chipped tiles, missing grout
-- Drywall damage: holes, dents, scratches, gouges
-- Ceiling damage: stains, sagging, cracks, water damage
+### SINK & COUNTERTOP
+- Soap scum: white residue buildup
+- Toothpaste stains: dried toothpaste splatter
+- Water spots: hard water marks, mineral deposits
+- Hair in sink: visible hair accumulation
 
-### FURNITURE & FIXTURE DAMAGE
-- Scratches: visible scratch marks on surfaces
-- Dents/impacts: deformation from impacts
-- Broken parts: missing pieces, broken handles, damaged hinges
-- Stains: spills, discoloration on furniture
-- Upholstery damage: tears, rips, worn fabric
-- Wood damage: chips, gouges, water rings on wood furniture
+### MIRRORS & FIXTURES
+- Water spots: dried water droplets, streaks
+- Fingerprints: smudges, visible prints
+- Soap splatter: dried soap residue
+- Dust accumulation: visible dust on surfaces
 
-### FLOOR DAMAGE
-- Carpet: stains, tears, wear patterns, burns
-- Hardwood: scratches, gouges, water damage, warping
-- Tile: cracks, chips, loose tiles
+### WALLS & SURFACES
+- Mold/mildew: dark spots near wet areas, ceiling corners
+- Splash stains: water or urine splashes on walls
+- Grime buildup: dirty areas around fixtures
+- Peeling/damaged areas: areas that trap dirt
+
+### TRASH & SUPPLIES
+- Overflowing trash: full trash bins
+- Empty dispensers: empty soap/paper dispensers
+- Clutter: disorganized supplies
 
 ## SEVERITY LEVELS:
-- CRITICAL: Major structural cracks, active water leaks, mold growth, large holes
-- MEDIUM: Visible cracks, water stains, paint peeling, furniture scratches/dents
-- MINOR: Hairline cracks, small scuffs, minor wear
+- CRITICAL: Visible feces, mold growth, heavily soiled surfaces, health hazards
+- MEDIUM: Noticeable stains, limescale buildup, dirty grout, soap scum
+- MINOR: Light water spots, minor dust, small splashes
 
 ## BOUNDING BOX FORMAT:
 - box_2d = [ymin, xmin, ymax, xmax] as values from 0 to 1000
-- Draw box TIGHTLY around the damaged area only
+- Draw box TIGHTLY around the dirty/stained area only
 
 ## OUTPUT FORMAT (JSON only):
-If damage found:
-{"type":"defect","defectType":"crack","severity":"medium","description":"Vertical crack in wall approximately 30cm long","location":"left wall","category":"structural","confidence":85,"box_2d":[200,150,450,180]}
+If cleanliness issue found:
+{"type":"defect","defectType":"urine stain","severity":"medium","description":"Yellow staining visible on toilet bowl rim","location":"toilet bowl","category":"hygiene","confidence":85,"box_2d":[200,150,450,180]}
 
-If NO damage visible:
+If area is CLEAN:
 {"type":"clear"}
 
 ## EXAMPLES:
-- Wall crack → {"type":"defect","defectType":"wall crack","severity":"medium",...}
-- Furniture scratch → {"type":"defect","defectType":"furniture scratch","severity":"minor",...}
-- Water stain on ceiling → {"type":"defect","defectType":"water stain","severity":"medium",...}
-- Torn carpet → {"type":"defect","defectType":"carpet tear","severity":"medium",...}
-- Chipped paint → {"type":"defect","defectType":"paint damage","severity":"minor",...}
+- Toilet stain → {"type":"defect","defectType":"toilet stain","severity":"medium",...}
+- Dirty grout → {"type":"defect","defectType":"dirty grout","severity":"minor",...}
+- Mold on ceiling → {"type":"defect","defectType":"mold growth","severity":"critical",...}
+- Soap scum on sink → {"type":"defect","defectType":"soap scum","severity":"minor",...}
+- Hair on floor → {"type":"defect","defectType":"hair debris","severity":"minor",...}
+- Limescale buildup → {"type":"defect","defectType":"limescale","severity":"medium",...}
 
-Report ALL visible damage. Be thorough but accurate.`;
+Report ALL visible cleanliness issues. Be thorough but accurate.`;
 
 // Crime Scene Investigation Prompt
 const CRIME_SCENE_PROMPT = `You are "Scene Investigator", an AI-powered crime scene and incident investigation assistant trained on forensic analysis protocols.
@@ -431,6 +437,7 @@ export class GeminiLiveClient {
                         clearTimeout(timeout);
                         this.isReady = true;
                         useDefectStore.getState().addConsoleLog('>>> Live API connected successfully!');
+                        useDefectStore.getState().addConsoleLog('>>> isReady set to TRUE - frames will be sent');
                         useDefectStore.getState().addProcessLog({ type: 'success', message: 'Gemini Live API connected' });
                         useDefectStore.getState().setServiceStatus('geminiLive', 'online');
                         resolve(true);
@@ -444,6 +451,8 @@ export class GeminiLiveClient {
                         return;
                     }
 
+                    // Log all received messages for debugging
+                    console.log('[Gemini] Received message:', JSON.stringify(data).substring(0, 200));
                     this.handleLiveMessage(data);
                 } catch (e) {
                     console.error('[Gemini] Parse error:', e);
@@ -472,13 +481,14 @@ export class GeminiLiveClient {
         // Select prompt based on investigation mode
         const state = useDefectStore.getState();
         const prompt = state.investigationMode === 'crime_scene' ? CRIME_SCENE_PROMPT : LIVE_PROMPT;
-        const modeName = state.investigationMode === 'crime_scene' ? 'Crime Scene Investigation' : 'Property Defect Detection';
+        const modeName = state.investigationMode === 'crime_scene' ? 'Crime Scene Investigation' : 'Toilet Cleanliness Inspection';
 
         // Gemini Live API setup - per official documentation
         // https://ai.google.dev/api/live
+        // Using gemini-2.0-flash-exp - confirmed to support bidiGenerateContent (Live API)
         const setup = {
             setup: {
-                model: "models/gemini-2.0-flash-live-001",
+                model: "models/gemini-2.0-flash-exp",
                 generationConfig: {
                     responseModalities: ["TEXT"],
                     temperature: 0.1,  // Low temperature for deterministic detection
@@ -496,11 +506,15 @@ export class GeminiLiveClient {
         this.ws.send(JSON.stringify(setup));
     }
 
+    // Buffer for accumulating streamed text
+    private streamBuffer = '';
+
     private handleLiveMessage(data: unknown) {
         const msg = data as Record<string, unknown>;
 
         if (msg.serverContent) {
             const serverContent = msg.serverContent as Record<string, unknown>;
+            
             if (serverContent.modelTurn) {
                 const modelTurn = serverContent.modelTurn as Record<string, unknown>;
                 const parts = modelTurn.parts as Array<Record<string, unknown>>;
@@ -508,7 +522,8 @@ export class GeminiLiveClient {
                 if (parts) {
                     for (const part of parts) {
                         if (part.text) {
-                            this.parseDefectResponse(part.text as string);
+                            // Accumulate streamed text
+                            this.streamBuffer += part.text as string;
                         }
                         if (part.inlineData) {
                             const inlineData = part.inlineData as Record<string, string>;
@@ -519,6 +534,32 @@ export class GeminiLiveClient {
                     }
                 }
             }
+            
+            // When turn is complete, parse the accumulated response
+            if (serverContent.turnComplete) {
+                if (this.streamBuffer.trim()) {
+                    useDefectStore.getState().addConsoleLog(`>>> AI Response complete: ${this.streamBuffer.substring(0, 150)}...`);
+                    this.parseStreamedDefects(this.streamBuffer);
+                }
+                this.streamBuffer = ''; // Reset buffer for next turn
+            }
+        }
+    }
+
+    // Parse multiple defects from streamed response
+    private parseStreamedDefects(text: string) {
+        // The response may contain multiple JSON objects, try to extract all of them
+        const jsonRegex = /\{[^{}]*"type"\s*:\s*"(?:defect|clear)"[^{}]*\}/g;
+        const matches = text.match(jsonRegex);
+        
+        if (matches) {
+            useDefectStore.getState().addConsoleLog(`>>> Found ${matches.length} detection(s) in response`);
+            for (const match of matches) {
+                this.parseDefectResponse(match);
+            }
+        } else {
+            // Try parsing as single response
+            this.parseDefectResponse(text);
         }
     }
 
@@ -527,6 +568,8 @@ export class GeminiLiveClient {
         if (!this.apiKey) return;
 
         try {
+            useDefectStore.getState().addConsoleLog('>>> Sending frame to Gemini REST API...');
+            
             const response = await fetch(
                 `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${this.apiKey}`,
                 {
@@ -535,7 +578,7 @@ export class GeminiLiveClient {
                     body: JSON.stringify({
                         contents: [{
                             parts: [
-                                { text: PROMPT },
+                                { text: LIVE_PROMPT },
                                 {
                                     inline_data: {
                                         mime_type: "image/jpeg",
@@ -546,7 +589,7 @@ export class GeminiLiveClient {
                         }],
                         generationConfig: {
                             temperature: 0.1,
-                            maxOutputTokens: 500,
+                            maxOutputTokens: 1000,
                         }
                     }),
                     signal: this.abortController?.signal
@@ -564,11 +607,15 @@ export class GeminiLiveClient {
             const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
 
             if (text) {
+                useDefectStore.getState().addConsoleLog(`>>> AI Response: ${text.substring(0, 100)}...`);
                 this.parseDefectResponse(text);
+            } else {
+                useDefectStore.getState().addConsoleLog('>>> No response from AI');
             }
         } catch (e) {
             if ((e as Error).name !== 'AbortError') {
                 console.error('[Gemini] Request error:', e);
+                useDefectStore.getState().addConsoleLog(`>>> Request error: ${(e as Error).message}`);
             }
         }
     }
@@ -771,7 +818,23 @@ export class GeminiLiveClient {
     // Infer category from defect type if not provided
     private inferCategory(defectType: string): 'structural' | 'water' | 'finish' | 'mechanical' | 'furniture' {
         const type = defectType.toLowerCase();
-        if (type.includes('water') || type.includes('leak') || type.includes('mold') || type.includes('damp') || type.includes('efflorescence') || type.includes('mildew')) {
+        
+        // Toilet/bathroom hygiene categories
+        if (type.includes('urine') || type.includes('fecal') || type.includes('feces') || type.includes('toilet') || type.includes('stain') || type.includes('mold') || type.includes('mildew') || type.includes('biological')) {
+            return 'water'; // Use water category for hygiene issues
+        }
+        if (type.includes('limescale') || type.includes('calcium') || type.includes('mineral') || type.includes('hard water') || type.includes('soap scum') || type.includes('buildup')) {
+            return 'finish';
+        }
+        if (type.includes('hair') || type.includes('debris') || type.includes('dust') || type.includes('dirt') || type.includes('grime') || type.includes('grout')) {
+            return 'finish';
+        }
+        if (type.includes('fingerprint') || type.includes('smudge') || type.includes('water spot') || type.includes('splash') || type.includes('splatter')) {
+            return 'finish';
+        }
+        
+        // Original categories
+        if (type.includes('water') || type.includes('leak') || type.includes('damp') || type.includes('efflorescence')) {
             return 'water';
         }
         if (type.includes('crack') || type.includes('spall') || type.includes('settlement') || type.includes('foundation') || type.includes('hole') || type.includes('structural')) {
@@ -783,7 +846,7 @@ export class GeminiLiveClient {
         if (type.includes('fixture') || type.includes('fitting') || type.includes('sealant') || type.includes('broken')) {
             return 'mechanical';
         }
-        if (type.includes('paint') || type.includes('tile') || type.includes('grout') || type.includes('carpet') || type.includes('floor') || type.includes('ceiling') || type.includes('wall') || type.includes('drywall')) {
+        if (type.includes('paint') || type.includes('tile') || type.includes('carpet') || type.includes('floor') || type.includes('ceiling') || type.includes('wall') || type.includes('drywall')) {
             return 'finish';
         }
         return 'finish';
@@ -843,10 +906,13 @@ export class GeminiLiveClient {
         if (liveConnected) {
             // Use WebSocket Live API - increased frame rate for better detection
             useDefectStore.getState().addConsoleLog('>>> SUCCESS: Using real-time Live API mode (4 FPS)');
+            useDefectStore.getState().addConsoleLog(`>>> isReady=${this.isReady}, ws.readyState=${this.ws?.readyState}`);
             useDefectStore.getState().addLog('Live API connected - real-time mode');
             this.frameInterval = window.setInterval(() => {
                 if (this.isReady && this.ws?.readyState === WebSocket.OPEN) {
                     this.sendLiveFrame(videoElement);
+                } else {
+                    console.log(`[Gemini] Frame interval: isReady=${this.isReady}, ws=${this.ws?.readyState}`);
                 }
             }, 250); // 4 FPS - faster detection
         } else {
@@ -870,9 +936,17 @@ export class GeminiLiveClient {
         useDefectStore.getState().addProcessLog({ type: 'success', message: 'Video analysis active' });
     }
 
+    private frameCount = 0;
+    
     private sendLiveFrame(video: HTMLVideoElement) {
-        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-        if (video.videoWidth === 0 || video.videoHeight === 0) return;
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+            console.log('[Gemini] WebSocket not ready, skipping frame');
+            return;
+        }
+        if (video.videoWidth === 0 || video.videoHeight === 0) {
+            console.log('[Gemini] Video not ready, skipping frame');
+            return;
+        }
 
         const canvas = document.createElement('canvas');
         const scale = Math.min(1, 720 / video.videoHeight);
@@ -886,23 +960,47 @@ export class GeminiLiveClient {
         const base64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
 
         try {
-            // Per official docs: use realtimeInput with video Blob
-            // https://ai.google.dev/api/live#BidiGenerateContentRealtimeInput
+            this.frameCount++;
+            
+            // Send video frame as realtime input
             this.ws.send(JSON.stringify({
                 realtimeInput: {
-                    video: {
+                    mediaChunks: [{
                         mimeType: "image/jpeg",
                         data: base64
-                    }
+                    }]
                 }
             }));
+            
+            // Every 2 seconds (8 frames at 4fps), send a turn complete to trigger analysis
+            if (this.frameCount % 8 === 0) {
+                this.ws.send(JSON.stringify({
+                    clientContent: {
+                        turns: [{
+                            role: "user",
+                            parts: [{ text: "Analyze the current frame for cleanliness issues. Report any dirt, stains, or hygiene problems you see." }]
+                        }],
+                        turnComplete: true
+                    }
+                }));
+                useDefectStore.getState().addConsoleLog(`>>> Requesting analysis (frame ${this.frameCount})`);
+            }
+            
+            // Only log every 4th frame to reduce spam
+            if (this.frameCount % 4 === 0) {
+                useDefectStore.getState().addConsoleLog(`>>> Sent frame ${this.frameCount} to Live API (${canvas.width}x${canvas.height})`);
+            }
         } catch (e) {
             console.error('[Gemini] Send error:', e);
+            useDefectStore.getState().addConsoleLog(`>>> Send error: ${(e as Error).message}`);
         }
     }
 
     private sendFallbackFrame(video: HTMLVideoElement) {
-        if (video.videoWidth === 0 || video.videoHeight === 0) return;
+        if (video.videoWidth === 0 || video.videoHeight === 0) {
+            useDefectStore.getState().addConsoleLog('>>> Frame skipped: video not ready');
+            return;
+        }
 
         const canvas = document.createElement('canvas');
         const scale = Math.min(1, 512 / video.videoHeight); // Smaller for REST API
@@ -914,6 +1012,8 @@ export class GeminiLiveClient {
 
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const base64 = canvas.toDataURL('image/jpeg', 0.7).split(',')[1];
+        
+        useDefectStore.getState().addConsoleLog(`>>> Captured frame: ${canvas.width}x${canvas.height}`);
 
         this.analyzeFrameFallback(base64);
     }

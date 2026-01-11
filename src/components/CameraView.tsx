@@ -1091,7 +1091,7 @@ export const CameraView: React.FC<CameraViewProps> = ({ onReady }) => {
         const ytId = extractYoutubeId(processedUrl);
 
         if (ytId) {
-            // YouTube URL detected - directly start screen capture for real AI analysis
+            // YouTube URL detected - show prompt for user to manually start screen capture
             stopYoutubeSimulation();
             stopScreenCapture();
             setYoutubeVideoId(ytId);
@@ -1099,18 +1099,16 @@ export const CameraView: React.FC<CameraViewProps> = ({ onReady }) => {
             setShowSourceSelector(false);
             setShowYoutubeInput(false);
 
-            addProcessLog({ type: 'info', message: 'YouTube URL detected - Starting real AI analysis' });
+            addProcessLog({ type: 'info', message: 'YouTube URL detected - Click to start screen capture' });
             addConsoleLog(`>>> YouTube video: ${ytId}`);
-            addConsoleLog('>>> Opening YouTube in new tab, then starting screen capture...');
+            addConsoleLog('>>> Opening YouTube in new tab...');
+            addConsoleLog('>>> Click "Start Screen Capture" button, then select the YouTube tab');
 
             // Open YouTube in a new tab for the user to select
             window.open(`https://www.youtube.com/watch?v=${ytId}`, '_blank');
 
-            // Small delay then start screen capture
-            setTimeout(() => {
-                addConsoleLog('>>> Select the YouTube tab to analyze with real AI');
-                startScreenCapture();
-            }, 1000);
+            // Show the screen capture prompt - user must click to start (browser security requirement)
+            setShowScreenCapturePrompt(true);
 
             return;
         }
@@ -1558,6 +1556,57 @@ export const CameraView: React.FC<CameraViewProps> = ({ onReady }) => {
                                 >
                                     <Play size={16} />
                                     Load Video
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Screen Capture Prompt - Required for browser security (user gesture) */}
+            {showScreenCapturePrompt && (
+                <div className="absolute inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+                        <div className="flex items-center justify-between p-4 border-b border-zinc-800 bg-gradient-to-r from-emerald-600/20 to-transparent">
+                            <div className="flex items-center gap-3">
+                                <Monitor size={24} className="text-emerald-500" />
+                                <div>
+                                    <h3 className="text-white font-medium">Start Screen Capture</h3>
+                                    <p className="text-xs text-zinc-400">Select the YouTube tab to analyze</p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setShowScreenCapturePrompt(false)}
+                                className="p-2 hover:bg-zinc-800 rounded-lg transition-colors"
+                            >
+                                <X size={18} className="text-zinc-400" />
+                            </button>
+                        </div>
+                        <div className="p-4 space-y-4">
+                            <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3 space-y-2">
+                                <p className="text-sm text-emerald-400 font-medium">YouTube opened in a new tab!</p>
+                                <ol className="text-xs text-zinc-400 space-y-1 list-decimal list-inside">
+                                    <li>Click the button below to start screen capture</li>
+                                    <li>Select the <span className="text-emerald-400">YouTube tab</span> from the browser picker</li>
+                                    <li>Play the video and AI will analyze it in real-time</li>
+                                </ol>
+                            </div>
+                            <div className="flex gap-3">
+                                <button
+                                    onClick={() => setShowScreenCapturePrompt(false)}
+                                    className="flex-1 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-sm transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setShowScreenCapturePrompt(false);
+                                        startScreenCapture();
+                                    }}
+                                    className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
+                                >
+                                    <Monitor size={16} />
+                                    Start Screen Capture
                                 </button>
                             </div>
                         </div>
